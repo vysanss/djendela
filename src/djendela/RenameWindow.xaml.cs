@@ -7,6 +7,7 @@ public partial class RenameWindow : Window
 {
     public RenameWindow(string currentName, bool willDisconnect)
     {
+        Theme.Attach(this);
         InitializeComponent();
         WarningText.Visibility = willDisconnect ? Visibility.Visible : Visibility.Collapsed;
         NameBox.Text = currentName;

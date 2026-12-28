@@ -10,7 +10,15 @@ internal sealed class IPhoneSession(AppSettings settings) : MirrorSession
 {
     private readonly ConnectionTracker _connection = new();
     private EngineProcess? _engine;
-    private string? _lastEngineError;
+    private MirrorFailure? _knownProblem;
+    private bool _blockedByFirewall;
+
+    private static readonly MirrorHelp NotFoundHelp = new("PC ini nggak muncul di iPhone?",
+        "1. Sambungkan iPhone dan PC ke Wi-Fi yang sama, jangan Wi-Fi tamu.\n"
+        + "2. Kalau Windows minta izin Firewall, klik Allow.\n"
+        + "3. Matikan VPN di iPhone dan di PC.\n"
+        + "4. Matikan Wi-Fi iPhone sebentar, lalu nyalakan lagi.\n"
+        + "5. Masih nggak muncul? Cek setelan router. Matikan \"AP isolation\" atau \"client isolation\" kalau ada.");
 
     public override VideoProfile Profile { get; } = new("GstD3D", 1920, 1080, null);
 
@@ -21,7 +29,7 @@ internal sealed class IPhoneSession(AppSettings settings) : MirrorSession
         {
             Fail(new("Mesin nggak ketemu",
                 "File uxplay.exe nggak ada di tempat biasanya. Pilih lokasinya lewat tombol di bawah, lalu klik Mulai.",
-                EngineMissing: true));
+                MirrorFix.PickEngine));
             return;
         }
         if (IsRunning("uxplay-windows"))
@@ -41,11 +49,33 @@ internal sealed class IPhoneSession(AppSettings settings) : MirrorSession
         catch (Exception ex)
         {
             Log.Write("app", "Mesin gagal dijalankan: " + ex);
-            Fail(new("Mesin gagal dijalankan", ex.Message));
+            Fail(new("Mesin gagal dijalankan",
+                "Coba klik Mulai sekali lagi. Pesan dari Windows: " + ex.Message, MirrorFix.OpenLogs));
             return;
         }
         RaiseEngineStarted(_engine.Id);
         ReportStatus();
+        WatchFirewall(Path.GetFullPath(path));
+    }
+
+    /// <summary>Dicek berkala, supaya pesannya hilang sendiri setelah izinnya dibetulkan.</summary>
+    private async void WatchFirewall(string exePath)
+    {
+        while (!Disposed)
+        {
+            if (_connection.ClientName is null)
+            {
+                var blocked = await Task.Run(() => FirewallCheck.IsBlocked(exePath));
+                if (Disposed) return;
+                if (blocked != _blockedByFirewall)
+                {
+                    _blockedByFirewall = blocked;
+                    Log.Write("app", blocked ? "Mesin diblokir Firewall" : "Mesin sudah diizinkan Firewall");
+                    ReportStatus();
+                }
+            }
+            await Task.Delay(TimeSpan.FromSeconds(5));
+        }
     }
 
     protected override void Stop()
@@ -62,25 +92,37 @@ internal sealed class IPhoneSession(AppSettings settings) : MirrorSession
         if (before != (_connection.ClientName, _connection.HasAudio)) ReportStatus();
 
         if (line.Contains("No DNS-SD Server found") || line.Contains("dnssd_register") || line.Contains("dnssd library"))
-            _lastEngineError = "Layanan Bonjour kayaknya lagi mati, jadi iPhone nggak bisa nemu PC ini. "
-                + "Buka aplikasi Services di Windows, cari \"Bonjour Service\", lalu klik Start.";
+            _knownProblem = new("Layanan Bonjour mati",
+                "Tanpa layanan ini, iPhone nggak bisa nemu PC-mu. Buka Services lewat tombol di bawah, "
+                + "klik kanan \"Bonjour Service\", pilih Start, lalu klik Mulai lagi.", MirrorFix.OpenServices);
+        else if (line.Contains("kDNSServiceErr_NameConflict"))
+            _knownProblem = new("Ada aplikasi AirPlay lain yang jalan",
+                "Tutup dulu aplikasi AirPlay lain di PC ini, lalu klik Mulai lagi.");
     }
 
     private void OnExited(int code)
     {
         Log.Write("app", "Mesin berhenti sendiri, kode " + code);
-        Fail(new("Mesin berhenti sendiri",
-            _lastEngineError ?? $"Klik Mulai buat coba lagi. Kalau terus begini, cek log di {AppPaths.Logs}"));
+        Fail(_knownProblem ?? new("Mesin berhenti sendiri",
+            "Klik Mulai buat coba lagi. Kalau terus begini, lihat catatannya di folder log.", MirrorFix.OpenLogs));
     }
 
-    private void ReportStatus() => Report(_connection.HasAudio
-        ? new(MirrorState.Connected, "Suara iPhone diputar di PC",
-            "Buat nampilin layarnya juga, buka Control Center di iPhone lalu ketuk Screen Mirroring.",
-            _connection.ClientName)
-        : new(MirrorState.Waiting, "Menunggu iPhone",
-            $"Di iPhone, buka Control Center, ketuk Screen Mirroring, lalu pilih \"{settings.DeviceName}\".\n"
-            + "Pastikan iPhone dan PC ada di jaringan yang sama. Kalau Windows minta izin Firewall, klik Allow.",
-            _connection.ClientName));
+    private void ReportStatus()
+    {
+        var name = _connection.ClientName;
+        if (_connection.HasAudio)
+            Report(new(MirrorState.Connected, "Suara iPhone diputar di PC",
+                "Buat nampilin layarnya juga, buka Control Center di iPhone lalu ketuk Screen Mirroring.", name));
+        else if (_blockedByFirewall && name is null)
+            Report(new(MirrorState.Waiting, "Diblokir Windows Firewall",
+                "iPhone nggak bisa nyambung karena mesin djendela belum diizinkan. Buka setelannya lewat tombol di bawah, "
+                + "klik \"Change settings\", cari uxplay.exe, centang Private dan Public, lalu klik OK. Firewall-nya jangan dimatikan.",
+                Fix: MirrorFix.OpenFirewall));
+        else
+            Report(new(MirrorState.Waiting, "Menunggu iPhone",
+                $"Di iPhone, buka Control Center, ketuk Screen Mirroring, lalu pilih \"{settings.DeviceName}\".",
+                name, NotFoundHelp));
+    }
 
     private ProcessStartInfo CreateStartInfo(string exePath)
     {

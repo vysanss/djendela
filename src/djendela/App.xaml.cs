@@ -20,6 +20,7 @@ public partial class App : Application
 
         DispatcherUnhandledException += (_, args) => Log.Write("app", "ERROR tak terduga: " + args.Exception);
         Log.Write("app", "djendela dibuka");
+        Theme.FollowWindows();
         base.OnStartup(e);
     }
 }

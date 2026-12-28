@@ -1,7 +1,8 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using Djendela.Engine;
 using Djendela.Mirroring;
@@ -18,17 +19,27 @@ public partial class MainWindow : Window
     private MirrorStatus? _status;
     private bool _videoVisible;
     private bool _fullscreen;
+    private MirrorFix _fix;
+    private MirrorHelp? _help;
     private WindowState _stateBeforeFullscreen;
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(2.5) };
 
     public MainWindow()
     {
+        Theme.Apply(_settings.Theme);
+        Theme.Attach(this);
         InitializeComponent();
         Width = Math.Clamp(_settings.WindowWidth, MinWidth, SystemParameters.VirtualScreenWidth);
         Height = Math.Clamp(_settings.WindowHeight, MinHeight, SystemParameters.WorkArea.Height);
         Topmost = _settings.AlwaysOnTop;
         TopmostButton.IsChecked = Topmost;
         (_settings.UseAndroid ? AndroidOption : IPhoneOption).IsChecked = true;
+        (_settings.Theme switch
+        {
+            ThemeChoice.Light => ThemeLight,
+            ThemeChoice.Dark => ThemeDark,
+            _ => ThemeWindows,
+        }).IsChecked = true;
         Video.VideoChanged += OnVideoChanged;
         _toastTimer.Tick += (_, _) =>
         {
@@ -66,8 +77,8 @@ public partial class MainWindow : Window
         {
             if (session != _session) return;
             StopSession();
-            Show(State.Error, failure.Title, failure.Body);
-            PickEngineButton.Visibility = failure.EngineMissing ? Visibility.Visible : Visibility.Collapsed;
+            Log.Write("app", "Masalah: " + failure.Title);
+            Show(State.Error, failure.Title, failure.Body, fix: failure.Fix);
         };
         session.Start();
     }
@@ -86,6 +97,15 @@ public partial class MainWindow : Window
         _settings.UseAndroid = android;
         _settings.Save();
         ShowOff();
+    }
+
+    private void OnThemeChanged(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized) return;
+        _settings.Theme = ThemeLight.IsChecked == true ? ThemeChoice.Light
+            : ThemeDark.IsChecked == true ? ThemeChoice.Dark : ThemeChoice.Windows;
+        _settings.Save();
+        Theme.Apply(_settings.Theme);
     }
 
     private void OnWifi(object sender, RoutedEventArgs e) => (_session as AndroidSession)?.SwitchToWifi();
@@ -211,7 +231,42 @@ public partial class MainWindow : Window
         _settings.Save();
     }
 
-    private void OnPickEngine(object sender, RoutedEventArgs e)
+    private void OnHelp(object sender, RoutedEventArgs e) =>
+        HelpPanel.Visibility = HelpPanel.IsVisible ? Visibility.Collapsed : Visibility.Visible;
+
+    private void OnFix(object sender, RoutedEventArgs e)
+    {
+        switch (_fix)
+        {
+            case MirrorFix.PickEngine:
+                PickEngine();
+                break;
+            case MirrorFix.OpenFirewall:
+                Open("control.exe", "/name Microsoft.WindowsFirewall /page pageConfigureApps");
+                break;
+            case MirrorFix.OpenServices:
+                Open("services.msc");
+                break;
+            case MirrorFix.OpenLogs:
+                Open(AppPaths.Logs);
+                break;
+        }
+    }
+
+    private void Open(string target, string arguments = "")
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(target, arguments) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Win32Exception ex) // termasuk kalau user menolak izin admin
+        {
+            Log.Write("app", $"{target} gagal dibuka: {ex.Message}");
+            ShowToast("Nggak jadi dibuka. Coba klik lagi, ya.");
+        }
+    }
+
+    private void PickEngine()
     {
         var engine = _settings.UseAndroid ? EngineLocator.Scrcpy : EngineLocator.UxPlay;
         var dialog = new OpenFileDialog
@@ -232,45 +287,67 @@ public partial class MainWindow : Window
         Log.Write("app", "djendela ditutup");
     }
 
-    private void ShowOff() => Show(State.Off, "layar HP-mu, di PC-mu", _settings.UseAndroid
-        ? "Klik Mulai, lalu colok HP pakai kabel USB.\n\n"
-          + "Pertama kali pakai? Nyalakan USB debugging dulu di HP:\n"
-          + "1. Settings > About phone, ketuk Build number 7 kali\n"
-          + "2. Settings > Developer options, nyalakan USB debugging\n"
-          + "Letak menunya bisa sedikit beda tiap merek."
-        : "Klik Mulai, lalu sambungkan iPhone-mu.");
+    private void ShowOff() => Show(State.Off, "layar HP-mu, di PC-mu",
+        _settings.UseAndroid ? "Klik Mulai, lalu colok HP pakai kabel USB." : "Klik Mulai, lalu sambungkan iPhone-mu.",
+        _settings.UseAndroid ? AndroidSession.SetupHelp : null);
 
     private void ShowRunning()
     {
         if (_session is null || _status is not { } status) return;
         if (_videoVisible) Show(State.Connected, "", "");
-        else Show(status.State == MirrorState.Connected ? State.Connected : State.Waiting, status.Title, status.Body);
+        else Show(status.State == MirrorState.Connected ? State.Connected : State.Waiting,
+            status.Title, status.Body, status.Help, status.Fix);
     }
 
-    private void Show(State state, string title, string body)
+    private void Show(State state, string title, string body, MirrorHelp? help = null, MirrorFix fix = MirrorFix.None)
     {
         var android = _settings.UseAndroid;
-        var (label, color) = state switch
+        var (label, dot) = state switch
         {
-            State.Waiting => (android ? "Menunggu Android" : "Menunggu iPhone", Colors.Goldenrod),
-            State.Connected => (_status?.DeviceName is { } name ? $"Tersambung ke {name}" : "Tersambung",
-                Colors.MediumSeaGreen),
-            State.Error => ("Ada masalah", Colors.IndianRed),
-            _ => ("Mati", Colors.Gray),
+            State.Waiting => (android ? "Menunggu Android" : "Menunggu iPhone", "DotWaiting"),
+            State.Connected => ("Tersambung", "DotConnected"),
+            State.Error => ("Ada masalah", "DotError"),
+            _ => ("Mati", "DotOff"),
         };
         StatusText.Text = label;
-        StatusText.ToolTip = label;
-        StatusDot.Fill = new SolidColorBrush(color);
+        StatusDot.SetResourceReference(Shape.FillProperty, dot);
+        var device = state == State.Connected ? _status?.DeviceName : null;
+        StatusDetail.Text = device;
+        StatusDetail.ToolTip = device;
+        StatusDetail.Visibility = VisibleIf(device is not null);
         MessageTitle.Text = title;
         MessageBody.Text = body;
-        PickEngineButton.Visibility = Visibility.Collapsed;
+
+        _fix = fix;
+        FixButton.Content = fix switch
+        {
+            MirrorFix.PickEngine => "Pilih lokasi mesin...",
+            MirrorFix.OpenFirewall => "Buka setelan Firewall",
+            MirrorFix.OpenServices => "Buka Services",
+            _ => "Buka folder log",
+        };
+        FixButton.Visibility = VisibleIf(fix != MirrorFix.None);
+
+        // Status bisa dikirim berulang, jadi bantuan yang sedang dibaca jangan ikut tertutup.
+        if (help != _help)
+        {
+            _help = help;
+            HelpText.Text = help?.Answer;
+            HelpButton.Content = help?.Question;
+            HelpPanel.Visibility = Visibility.Collapsed;
+        }
+        HelpButton.Visibility = VisibleIf(help is not null);
 
         var running = _session is not null;
         ToggleButton.Content = running ? "Berhenti" : "Mulai";
+        ToggleButton.SetResourceReference(StyleProperty, running ? "SecondaryButton" : "PrimaryButton");
         // Jenis HP cuma bisa diganti saat mirroring mati.
-        SourcePanel.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
-        RenameButton.Visibility = android ? Visibility.Collapsed : Visibility.Visible;
-        WifiButton.Visibility = android ? Visibility.Visible : Visibility.Collapsed;
+        SourcePanel.Visibility = VisibleIf(!running);
+        ThemePanel.Visibility = VisibleIf(!running);
+        RenameButton.Visibility = VisibleIf(!android);
+        WifiButton.Visibility = VisibleIf(android);
         WifiButton.IsEnabled = state == State.Connected && (_session as AndroidSession)?.Current is { IsWifi: false };
     }
+
+    private static Visibility VisibleIf(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 }

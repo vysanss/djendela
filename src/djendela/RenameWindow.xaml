@@ -3,17 +3,17 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Ganti nama" Width="380" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        Background="#FF17191D" Foreground="#FFF2F2F2" FontFamily="Segoe UI" FontSize="14">
+        Background="{DynamicResource Background}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="14">
     <StackPanel Margin="20">
         <TextBlock Text="Nama yang muncul di iPhone" />
-        <TextBox x:Name="NameBox" Margin="0,8,0,0" Padding="8,6" TextChanged="OnNameChanged"
+        <TextBox x:Name="NameBox" Margin="0,8,0,0" TextChanged="OnNameChanged"
                  AutomationProperties.Name="Nama yang muncul di iPhone" />
-        <TextBlock x:Name="ProblemText" Margin="0,8,0,0" Foreground="#FFFF9A8A" TextWrapping="Wrap" />
-        <TextBlock x:Name="WarningText" Margin="0,8,0,0" Foreground="#FFF9C65D" TextWrapping="Wrap"
+        <TextBlock x:Name="ProblemText" Margin="0,8,0,0" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" />
+        <TextBlock x:Name="WarningText" Margin="0,8,0,0" Foreground="{DynamicResource Warning}" TextWrapping="Wrap"
                    Text="Koneksinya bakal putus sebentar. Setelah disimpan, sambungkan lagi dari iPhone dan pilih nama yang baru." />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
-            <Button Content="Batal" IsCancel="True" MinWidth="80" Padding="12,6" />
-            <Button x:Name="SaveButton" Content="Simpan" IsDefault="True" MinWidth="80" Padding="12,6"
+            <Button Content="Batal" Style="{StaticResource SecondaryButton}" IsCancel="True" MinWidth="80" />
+            <Button x:Name="SaveButton" Content="Simpan" Style="{StaticResource PrimaryButton}" IsDefault="True" MinWidth="80"
                     Margin="10,0,0,0" Click="OnSave" />
         </StackPanel>
     </StackPanel>

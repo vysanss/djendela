@@ -6,11 +6,18 @@ namespace Djendela.Mirroring;
 
 internal enum MirrorState { Waiting, Connected }
 
+/// <summary>Bantuan yang muncul kalau pertanyaannya diklik.</summary>
+internal sealed record MirrorHelp(string Question, string Answer);
+
+/// <summary>Tombol yang ditawarkan di bawah pesan masalah.</summary>
+internal enum MirrorFix { None, PickEngine, OpenFirewall, OpenServices, OpenLogs }
+
 /// <summary>Keadaan sesi. Title dan Body tampil selama video belum ada.</summary>
-internal sealed record MirrorStatus(MirrorState State, string Title, string Body, string? DeviceName = null);
+internal sealed record MirrorStatus(MirrorState State, string Title, string Body, string? DeviceName = null,
+    MirrorHelp? Help = null, MirrorFix Fix = MirrorFix.None);
 
 /// <summary>Masalah yang menghentikan sesi.</summary>
-internal sealed record MirrorFailure(string Title, string Body, bool EngineMissing = false);
+internal sealed record MirrorFailure(string Title, string Body, MirrorFix Fix = MirrorFix.None);
 
 /// <summary>
 /// Satu sesi mirroring, dari Mulai sampai Berhenti. Semua event dipanggil di thread UI.

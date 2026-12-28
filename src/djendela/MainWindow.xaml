@@ -3,28 +3,19 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:video="clr-namespace:Djendela.Video"
         Title="djendela" Width="440" Height="860" MinWidth="400" MinHeight="420"
-        WindowStartupLocation="CenterScreen" Background="#FF17191D" Foreground="#FFF2F2F2"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Background}" Foreground="{DynamicResource Text}"
         FontFamily="Segoe UI" FontSize="14" PreviewKeyDown="OnKeyDown" Closing="OnClosing" Closed="OnClosed">
-    <Window.Resources>
-        <Style x:Key="IconButton" TargetType="ButtonBase">
-            <Setter Property="Width" Value="36" />
-            <Setter Property="Margin" Value="0,0,6,0" />
-            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
-            <Setter Property="FontSize" Value="15" />
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
-        </Style>
-    </Window.Resources>
     <DockPanel>
-        <Border x:Name="ControlBar" DockPanel.Dock="Bottom" Background="#FF22252B" Padding="14,10">
+        <Border x:Name="ControlBar" DockPanel.Dock="Bottom" Background="{DynamicResource Surface}"
+                BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="14,9,12,9">
             <DockPanel>
-                <Button x:Name="ToggleButton" DockPanel.Dock="Right" MinWidth="90" Padding="14,7"
-                        Content="Mulai" Click="OnToggle" />
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,4,0">
-                    <Button x:Name="ScreenshotButton" Style="{StaticResource IconButton}" Content="&#xE722;"
+                <Button x:Name="ToggleButton" DockPanel.Dock="Right" MinWidth="84" Padding="14,7"
+                        Style="{StaticResource PrimaryButton}" Content="Mulai" Click="OnToggle" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,6,0">
+                    <Button x:Name="ScreenshotButton" Focusable="False" Style="{StaticResource IconButton}" Content="&#xE722;"
                             ToolTip="Screenshot (F12)" AutomationProperties.Name="Screenshot"
                             IsEnabled="False" Click="OnScreenshot" />
-                    <Button x:Name="FullscreenButton" Style="{StaticResource IconButton}" Content="&#xE740;"
+                    <Button x:Name="FullscreenButton" Focusable="False" Style="{StaticResource IconButton}" Content="&#xE740;"
                             ToolTip="Layar penuh (F11)" AutomationProperties.Name="Layar penuh"
                             Click="OnFullscreen" />
                     <ToggleButton x:Name="TopmostButton" Style="{StaticResource IconButton}" Content="&#xE718;"
@@ -33,38 +24,66 @@
                     <Button x:Name="RenameButton" Style="{StaticResource IconButton}" Content="&#xE8AC;"
                             ToolTip="Ganti nama yang muncul di iPhone" AutomationProperties.Name="Ganti nama"
                             Click="OnRename" />
-                    <Button x:Name="WifiButton" Style="{StaticResource IconButton}" Content="&#xE701;"
+                    <Button x:Name="WifiButton" Focusable="False" Style="{StaticResource IconButton}" Content="&#xE701;"
                             ToolTip="Pindah ke Wi-Fi, biar kabelnya bisa dicabut" AutomationProperties.Name="Pindah ke Wi-Fi"
                             Visibility="Collapsed" Click="OnWifi" />
                 </StackPanel>
                 <Ellipse x:Name="StatusDot" DockPanel.Dock="Left" Width="10" Height="10" Margin="0,0,9,0" />
-                <TextBlock x:Name="StatusText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="StatusText" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="StatusDetail" FontSize="12" Foreground="{DynamicResource Muted}"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
             </DockPanel>
         </Border>
 
         <Grid>
-            <StackPanel x:Name="MessagePanel" VerticalAlignment="Center" Margin="32">
-                <Image Source="/Assets/djendela-icon-256.png" Width="96" Height="96" Margin="0,0,0,24"
-                       RenderOptions.BitmapScalingMode="HighQuality" />
-                <StackPanel x:Name="SourcePanel" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,24">
-                    <RadioButton x:Name="IPhoneOption" Content="iPhone" GroupName="Source" Foreground="#FFF2F2F2"
-                                 VerticalContentAlignment="Center" Margin="0,0,24,0" Checked="OnSourceChanged" />
-                    <RadioButton x:Name="AndroidOption" Content="Android" GroupName="Source" Foreground="#FFF2F2F2"
-                                 VerticalContentAlignment="Center" Checked="OnSourceChanged" />
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel x:Name="MessagePanel" VerticalAlignment="Center" Margin="28,24">
+                    <Image Source="/Assets/djendela-icon-256.png" Width="88" Height="88" Margin="0,0,0,22"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                    <Border x:Name="SourcePanel" Style="{StaticResource SegmentGroup}" Margin="0,0,0,22">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="IPhoneOption" Style="{StaticResource Segment}" Content="iPhone"
+                                         GroupName="Source" Checked="OnSourceChanged" />
+                            <RadioButton x:Name="AndroidOption" Style="{StaticResource Segment}" Content="Android"
+                                         GroupName="Source" Checked="OnSourceChanged" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock x:Name="MessageTitle" FontSize="21" FontWeight="SemiBold"
+                               TextWrapping="Wrap" TextAlignment="Center" />
+                    <TextBlock x:Name="MessageBody" Margin="0,10,0,0" Foreground="{DynamicResource Muted}" LineHeight="22"
+                               MaxWidth="460" TextWrapping="Wrap" TextAlignment="Center" />
+                    <Button x:Name="FixButton" Style="{StaticResource SecondaryButton}" Margin="0,18,0,0"
+                            HorizontalAlignment="Center" Click="OnFix" />
+                    <Button x:Name="HelpButton" Style="{StaticResource LinkButton}" Margin="0,18,0,0"
+                            HorizontalAlignment="Center" Click="OnHelp" />
+                    <Border x:Name="HelpPanel" Visibility="Collapsed" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}"
+                            BorderThickness="1" CornerRadius="9" Padding="16,12" Margin="0,12,0,0" MaxWidth="460">
+                        <TextBlock x:Name="HelpText" LineHeight="21" TextWrapping="Wrap" />
+                    </Border>
+                    <StackPanel x:Name="ThemePanel" Margin="0,40,0,0">
+                        <TextBlock Text="Tampilan" FontSize="12" Foreground="{DynamicResource Muted}"
+                                   HorizontalAlignment="Center" Margin="0,0,0,6" />
+                        <Border Style="{StaticResource SegmentGroup}">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="ThemeWindows" Style="{StaticResource Segment}" Content="Ikut Windows"
+                                             FontSize="12" Padding="12,5" GroupName="Theme" Checked="OnThemeChanged" />
+                                <RadioButton x:Name="ThemeLight" Style="{StaticResource Segment}" Content="Terang"
+                                             FontSize="12" Padding="12,5" GroupName="Theme" Checked="OnThemeChanged" />
+                                <RadioButton x:Name="ThemeDark" Style="{StaticResource Segment}" Content="Gelap"
+                                             FontSize="12" Padding="12,5" GroupName="Theme" Checked="OnThemeChanged" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
                 </StackPanel>
-                <TextBlock x:Name="MessageTitle" FontSize="21" FontWeight="SemiBold"
-                           TextWrapping="Wrap" TextAlignment="Center" />
-                <TextBlock x:Name="MessageBody" Margin="0,12,0,0" Opacity="0.8" LineHeight="22"
-                           TextWrapping="Wrap" TextAlignment="Center" />
-                <Button x:Name="PickEngineButton" Margin="0,20,0,0" Padding="14,7" HorizontalAlignment="Center"
-                        Content="Pilih lokasi mesin..." Click="OnPickEngine" Visibility="Collapsed" />
-            </StackPanel>
+            </ScrollViewer>
             <!-- Hidden, bukan Collapsed: wadahnya harus sudah punya ukuran saat video datang. -->
             <video:VideoHost x:Name="Video" Visibility="Hidden" />
             <!-- Popup, karena elemen WPF biasa selalu tertutup video. -->
             <Popup x:Name="Toast" Placement="Center" AllowsTransparency="True" IsHitTestVisible="False">
-                <Border Background="#E622252B" CornerRadius="8" Padding="16,10">
-                    <TextBlock x:Name="ToastText" Foreground="#FFF2F2F2" FontSize="15" />
+                <Border Background="{DynamicResource ToastBackground}" CornerRadius="8" Padding="16,10">
+                    <TextBlock x:Name="ToastText" Foreground="{DynamicResource ToastText}" FontSize="15" />
                 </Border>
             </Popup>
         </Grid>

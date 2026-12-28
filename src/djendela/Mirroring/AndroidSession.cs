@@ -18,6 +18,19 @@ internal sealed class AndroidSession(AppSettings settings) : MirrorSession
     // Batas ukuran video. Cukup tajam, dan tetap ringan lewat Wi-Fi.
     private const int MaxSize = 1920;
 
+    public static readonly MirrorHelp SetupHelp = new("Pertama kali pakai Android?",
+        "Nyalakan USB debugging dulu di HP:\n"
+        + "1. Buka Settings > About phone, ketuk Build number 7 kali.\n"
+        + "2. Buka Settings > Developer options, nyalakan USB debugging.\n"
+        + "Letak menunya bisa sedikit beda tiap merek.");
+
+    private static readonly MirrorHelp NotFoundHelp = new("HP-nya nggak kebaca?",
+        "1. Pastikan USB debugging di HP sudah nyala: Settings > Developer options.\n"
+        + "2. Coba kabel lain. Ada kabel yang cuma bisa ngecas.\n"
+        + "3. Coba colokan USB lain di PC.\n"
+        + "4. Tutup Android Studio kalau lagi kebuka.\n"
+        + "5. Habis HP di-restart, sambungan Wi-Fi perlu dinyalakan lagi lewat kabel.");
+
     private readonly CancellationTokenSource _cancel = new();
     private Adb? _adb;
     private EngineProcess? _engine;
@@ -36,7 +49,7 @@ internal sealed class AndroidSession(AppSettings settings) : MirrorSession
         {
             Fail(new("Mesin Android nggak ketemu",
                 "File scrcpy.exe nggak ada di tempat biasanya. Pilih lokasinya lewat tombol di bawah, lalu klik Mulai.",
-                EngineMissing: true));
+                MirrorFix.PickEngine));
             return;
         }
 
@@ -51,7 +64,8 @@ internal sealed class AndroidSession(AppSettings settings) : MirrorSession
         catch (Exception ex)
         {
             Log.Write("app", "Sesi Android gagal: " + ex);
-            if (!Disposed) Fail(new("Mesin Android gagal dijalankan", ex.Message));
+            if (!Disposed) Fail(new("Mesin Android gagal dijalankan",
+                "Coba klik Mulai sekali lagi. Pesan dari Windows: " + ex.Message, MirrorFix.OpenLogs));
         }
     }
 
@@ -99,7 +113,7 @@ internal sealed class AndroidSession(AppSettings settings) : MirrorSession
             {
                 Fail(new("Android nggak bisa ditampilkan",
                     "Cabut lalu colok lagi kabelnya, buka kunci layar HP, terus klik Mulai. "
-                    + $"Kalau terus begini, cek log di {AppPaths.Logs}"));
+                    + "Kalau terus begini, lihat catatannya di folder log.", MirrorFix.OpenLogs));
                 return;
             }
             await Task.Delay(1000, cancel);
@@ -214,7 +228,7 @@ internal sealed class AndroidSession(AppSettings settings) : MirrorSession
                 "Buka kunci HP, lalu ketuk Allow di pertanyaan \"Allow USB debugging?\". "
                 + "Centang \"Always allow\" biar nggak ditanya terus.")
             : new(MirrorState.Waiting, "Menunggu Android",
-                "Colok HP pakai kabel USB, dan pastikan USB debugging sudah nyala.\n"
-                + "Kalau sudah dicolok tapi nggak kebaca, coba kabel lain yang bisa transfer data, "
-                + "dan tutup Android Studio kalau lagi kebuka."));
+                "Colok HP pakai kabel USB."
+                + (settings.AndroidAddress is null ? "" : " Kalau tadi sudah pindah ke Wi-Fi, tunggu sebentar."),
+                Help: NotFoundHelp));
 }

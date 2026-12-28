@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Djendela;
 
@@ -15,6 +16,10 @@ internal sealed class AppSettings
 
     /// <summary>Nama yang muncul di iPhone.</summary>
     public string DeviceName { get; set; } = Djendela.DeviceName.Default;
+
+    /// <summary>Mode terang, gelap, atau ikut Windows.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<ThemeChoice>))]
+    public ThemeChoice Theme { get; set; }
 
     /// <summary>Jendela selalu di atas aplikasi lain.</summary>
     public bool AlwaysOnTop { get; set; }
