@@ -1,10 +1,10 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Djendela.Engine;
+using Djendela.Mirroring;
 using Microsoft.Win32;
 
 namespace Djendela;
@@ -14,13 +14,12 @@ public partial class MainWindow : Window
     private enum State { Off, Waiting, Connected, Error }
 
     private readonly AppSettings _settings = AppSettings.Load();
-    private readonly ConnectionTracker _connection = new();
-    private EngineProcess? _engine;
+    private MirrorSession? _session;
+    private MirrorStatus? _status;
     private bool _videoVisible;
     private bool _fullscreen;
     private WindowState _stateBeforeFullscreen;
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(2.5) };
-    private string? _lastEngineError;
 
     public MainWindow()
     {
@@ -29,6 +28,7 @@ public partial class MainWindow : Window
         Height = Math.Clamp(_settings.WindowHeight, MinHeight, SystemParameters.WorkArea.Height);
         Topmost = _settings.AlwaysOnTop;
         TopmostButton.IsChecked = Topmost;
+        (_settings.UseAndroid ? AndroidOption : IPhoneOption).IsChecked = true;
         Video.VideoChanged += OnVideoChanged;
         _toastTimer.Tick += (_, _) =>
         {
@@ -40,92 +40,62 @@ public partial class MainWindow : Window
 
     private void OnToggle(object sender, RoutedEventArgs e)
     {
-        if (_engine is null) StartEngine();
+        if (_session is null) StartSession();
         else
         {
-            StopEngine();
+            StopSession();
             ShowOff();
         }
     }
 
-    private void StartEngine()
+    private void StartSession()
     {
-        var path = EngineLocator.Find(_settings);
-        if (path is null)
+        MirrorSession session = _settings.UseAndroid ? new AndroidSession(_settings) : new IPhoneSession(_settings);
+        _session = session;
+        _status = null;
+        session.EngineStarted += pid => Video.Watch(pid, session.Profile);
+        session.EngineStopping += Video.Unwatch;
+        session.Notice += ShowToast;
+        session.StatusChanged += status =>
         {
-            Show(State.Error, "Mesin nggak ketemu",
-                "File uxplay.exe nggak ada di tempat biasanya. Pilih lokasinya lewat tombol di bawah, lalu klik Mulai.");
-            PickEngineButton.Visibility = Visibility.Visible;
-            return;
-        }
-
-        if (IsRunning("uxplay-windows"))
+            if (session != _session) return;
+            _status = status;
+            ShowRunning();
+        };
+        session.Failed += failure =>
         {
-            Show(State.Error, "uxplay-windows lagi jalan",
-                "Supaya nggak bentrok, tutup dulu: klik kanan ikonnya di pojok kanan bawah taskbar, pilih keluar. Habis itu klik Mulai lagi.");
-            return;
-        }
-
-        _lastEngineError = null;
-        EngineProcess? engine = null;
-        try
-        {
-            engine = new EngineProcess(path, _settings.DeviceName, _settings.EngineDebug);
-            var current = engine;
-            engine.Output += line => Dispatcher.BeginInvoke(() => OnEngineOutput(current, line));
-            engine.ExitedUnexpectedly += code => Dispatcher.BeginInvoke(() => OnEngineExited(current, code));
-            engine.Start();
-        }
-        catch (Exception ex)
-        {
-            Log.Write("app", "Mesin gagal dijalankan: " + ex);
-            engine?.Dispose();
-            Show(State.Error, "Mesin gagal dijalankan", ex.Message);
-            return;
-        }
-
-        _engine = engine;
-        _connection.Reset();
-        Video.Watch(engine.Id);
-        ShowRunning();
+            if (session != _session) return;
+            StopSession();
+            Show(State.Error, failure.Title, failure.Body);
+            PickEngineButton.Visibility = failure.EngineMissing ? Visibility.Visible : Visibility.Collapsed;
+        };
+        session.Start();
     }
 
-    private void StopEngine()
+    private void StopSession()
     {
-        Video.Unwatch();
-        var engine = _engine;
-        _engine = null;
-        engine?.Dispose();
-        _connection.Reset();
+        var session = _session;
+        _session = null;
+        session?.Dispose();
     }
 
-    private void OnEngineOutput(EngineProcess engine, string line)
+    private void OnSourceChanged(object sender, RoutedEventArgs e)
     {
-        if (engine != _engine) return;
-        var before = (_connection.ClientName, _connection.HasAudio);
-        _connection.Read(line);
-        if (before != (_connection.ClientName, _connection.HasAudio)) ShowRunning();
-
-        if (line.Contains("No DNS-SD Server found") || line.Contains("dnssd_register") || line.Contains("dnssd library"))
-            _lastEngineError = "Layanan Bonjour kayaknya lagi mati, jadi iPhone nggak bisa nemu PC ini. "
-                + "Buka aplikasi Services di Windows, cari \"Bonjour Service\", lalu klik Start.";
+        var android = AndroidOption.IsChecked == true;
+        if (!IsInitialized || android == _settings.UseAndroid) return;
+        _settings.UseAndroid = android;
+        _settings.Save();
+        ShowOff();
     }
 
-    private void OnEngineExited(EngineProcess engine, int code)
-    {
-        if (engine != _engine) return;
-        Log.Write("app", "Mesin berhenti sendiri, kode " + code);
-        StopEngine();
-        Show(State.Error, "Mesin berhenti sendiri",
-            _lastEngineError ?? $"Klik Mulai buat coba lagi. Kalau terus begini, cek log di {AppPaths.Logs}");
-    }
+    private void OnWifi(object sender, RoutedEventArgs e) => (_session as AndroidSession)?.SwitchToWifi();
 
     private void OnVideoChanged(bool visible)
     {
         _videoVisible = visible;
         Video.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
         ScreenshotButton.IsEnabled = visible;
-        if (_engine is not null) ShowRunning();
+        ShowRunning();
     }
 
     private void OnKeyDown(object sender, KeyEventArgs e)
@@ -219,7 +189,7 @@ public partial class MainWindow : Window
 
     private void OnRename(object sender, RoutedEventArgs e)
     {
-        var dialog = new RenameWindow(_settings.DeviceName, willDisconnect: _engine is not null) { Owner = this };
+        var dialog = new RenameWindow(_settings.DeviceName, willDisconnect: _session is not null) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.NewName == _settings.DeviceName) return;
 
         _settings.DeviceName = dialog.NewName;
@@ -227,9 +197,9 @@ public partial class MainWindow : Window
         Log.Write("app", "Nama perangkat diganti");
 
         // Nama hanya dibaca mesin saat mulai. Status dicek lagi karena mesin bisa saja mati selama dialog terbuka.
-        if (_engine is null) return;
-        StopEngine();
-        StartEngine();
+        if (_session is null) return;
+        StopSession();
+        StartSession();
     }
 
     private void OnClosing(object? sender, CancelEventArgs e)
@@ -243,45 +213,47 @@ public partial class MainWindow : Window
 
     private void OnPickEngine(object sender, RoutedEventArgs e)
     {
+        var engine = _settings.UseAndroid ? EngineLocator.Scrcpy : EngineLocator.UxPlay;
         var dialog = new OpenFileDialog
         {
-            Title = "Pilih uxplay.exe",
-            Filter = "Mesin UxPlay|" + EngineLocator.ExeName,
+            Title = "Pilih " + engine.ExeName,
+            Filter = "Mesin djendela|" + engine.ExeName,
         };
         if (dialog.ShowDialog(this) != true) return;
-        _settings.EnginePath = dialog.FileName;
+        if (_settings.UseAndroid) _settings.ScrcpyPath = dialog.FileName;
+        else _settings.EnginePath = dialog.FileName;
         _settings.Save();
         ShowOff();
     }
 
     private void OnClosed(object? sender, EventArgs e)
     {
-        StopEngine();
+        StopSession();
         Log.Write("app", "djendela ditutup");
     }
 
-    private void ShowOff() => Show(State.Off, "layar HP-mu, di PC-mu", "Klik Mulai, lalu sambungkan iPhone-mu.");
+    private void ShowOff() => Show(State.Off, "layar HP-mu, di PC-mu", _settings.UseAndroid
+        ? "Klik Mulai, lalu colok HP pakai kabel USB.\n\n"
+          + "Pertama kali pakai? Nyalakan USB debugging dulu di HP:\n"
+          + "1. Settings > About phone, ketuk Build number 7 kali\n"
+          + "2. Settings > Developer options, nyalakan USB debugging\n"
+          + "Letak menunya bisa sedikit beda tiap merek."
+        : "Klik Mulai, lalu sambungkan iPhone-mu.");
 
-    /// <summary>Tampilkan status selama mesin jalan: menunggu, tersambung, atau suara saja.</summary>
     private void ShowRunning()
     {
-        if (_videoVisible)
-            Show(State.Connected, "", "");
-        else if (_connection.HasAudio)
-            Show(State.Connected, "Suara iPhone diputar di PC",
-                "Buat nampilin layarnya juga, buka Control Center di iPhone lalu ketuk Screen Mirroring.");
-        else
-            Show(State.Waiting, "Menunggu iPhone",
-                $"Di iPhone, buka Control Center, ketuk Screen Mirroring, lalu pilih \"{_settings.DeviceName}\".\n"
-                + "Pastikan iPhone dan PC ada di jaringan yang sama. Kalau Windows minta izin Firewall, klik Allow.");
+        if (_session is null || _status is not { } status) return;
+        if (_videoVisible) Show(State.Connected, "", "");
+        else Show(status.State == MirrorState.Connected ? State.Connected : State.Waiting, status.Title, status.Body);
     }
 
     private void Show(State state, string title, string body)
     {
+        var android = _settings.UseAndroid;
         var (label, color) = state switch
         {
-            State.Waiting => ("Menunggu iPhone", Colors.Goldenrod),
-            State.Connected => (_connection.ClientName is { } name ? $"Tersambung ke {name}" : "Tersambung",
+            State.Waiting => (android ? "Menunggu Android" : "Menunggu iPhone", Colors.Goldenrod),
+            State.Connected => (_status?.DeviceName is { } name ? $"Tersambung ke {name}" : "Tersambung",
                 Colors.MediumSeaGreen),
             State.Error => ("Ada masalah", Colors.IndianRed),
             _ => ("Mati", Colors.Gray),
@@ -292,13 +264,13 @@ public partial class MainWindow : Window
         MessageTitle.Text = title;
         MessageBody.Text = body;
         PickEngineButton.Visibility = Visibility.Collapsed;
-        ToggleButton.Content = _engine is null ? "Mulai" : "Berhenti";
-    }
 
-    private static bool IsRunning(string processName)
-    {
-        var found = Process.GetProcessesByName(processName);
-        foreach (var process in found) process.Dispose();
-        return found.Length > 0;
+        var running = _session is not null;
+        ToggleButton.Content = running ? "Berhenti" : "Mulai";
+        // Jenis HP cuma bisa diganti saat mirroring mati.
+        SourcePanel.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
+        RenameButton.Visibility = android ? Visibility.Collapsed : Visibility.Visible;
+        WifiButton.Visibility = android ? Visibility.Visible : Visibility.Collapsed;
+        WifiButton.IsEnabled = state == State.Connected && (_session as AndroidSession)?.Current is { IsWifi: false };
     }
 }

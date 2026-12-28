@@ -7,14 +7,11 @@ using System.Windows.Threading;
 namespace Djendela.Video;
 
 /// <summary>
-/// Wadah untuk jendela video GStreamer milik proses mesin. Jendela itu dicari berdasarkan PID,
+/// Wadah untuk jendela video milik proses mesin. Jendela itu dicari berdasarkan PID,
 /// lalu ditempel ke sini. Kalau hilang (iPhone putus) dan muncul lagi, ditempel ulang.
 /// </summary>
 internal sealed partial class VideoHost : HwndHost
 {
-    // Ukuran layar yang diminta UxPlay ke iPhone, jadi video selalu muat di dalamnya.
-    private const int FrameWidth = 1920, FrameHeight = 1080;
-
     private const int OffScreen = -32000;
     private const int GwlStyle = -16;
     private static readonly nint WsPopup = unchecked((nint)0x80000000L);
@@ -27,6 +24,7 @@ internal sealed partial class VideoHost : HwndHost
     private readonly WinEventProc _onWindowShown; // disimpan supaya tidak dibuang GC
     private nint _container, _video, _hook;
     private int _processId;
+    private VideoProfile? _profile;
     private bool _capturing;
 
     /// <summary>True saat video tertempel, false saat hilang.</summary>
@@ -42,9 +40,10 @@ internal sealed partial class VideoHost : HwndHost
         _timer.Tick += (_, _) => Refresh();
     }
 
-    public void Watch(int processId)
+    public void Watch(int processId, VideoProfile profile)
     {
         Unwatch();
+        _profile = profile;
         _processId = processId;
         // Dipanggil Windows begitu jendela video muncul, jadi tidak sempat melayang sendiri.
         _hook = SetWinEventHook(EventObjectShow, EventObjectShow, 0, _onWindowShown, (uint)processId, 0, 0);
@@ -69,17 +68,17 @@ internal sealed partial class VideoHost : HwndHost
     public async Task<BitmapSource?> CaptureAsync()
     {
         var video = _video;
-        if (video == 0 || _capturing) return null;
+        if (video == 0 || _capturing || _profile is not { } profile) return null;
         _capturing = true;
         try
         {
             SetParent(video, 0);
             SetWindowLongPtrW(video, GwlStyle, (GetWindowLongPtrW(video, GwlStyle) & ~WsChild) | WsPopup);
-            SetWindowPos(video, 0, OffScreen, 0, FrameWidth, FrameHeight,
+            SetWindowPos(video, 0, OffScreen, 0, profile.FrameWidth, profile.FrameHeight,
                 SwpNoZOrder | SwpNoActivate | SwpFrameChanged | SwpAsync);
             await Task.Delay(250); // beri waktu mesin menggambar ulang
             var frame = await Task.Run(() => WindowCapture.Capture(video));
-            return frame is null ? null : FrameCrop.RemoveBars(frame);
+            return frame is null ? null : FrameCrop.RemoveBars(frame, profile.BarColor);
         }
         finally
         {
@@ -159,7 +158,7 @@ internal sealed partial class VideoHost : HwndHost
         if (pid != _processId || !IsWindowVisible(hwnd)) return false;
         var buffer = stackalloc char[64];
         var name = new string(buffer, 0, GetClassNameW(hwnd, buffer, 64));
-        return name.StartsWith("GstD3D", StringComparison.OrdinalIgnoreCase);
+        return _profile is not null && name.StartsWith(_profile.WindowClass, StringComparison.OrdinalIgnoreCase);
     }
 
     private void SetVideo(nint hwnd)

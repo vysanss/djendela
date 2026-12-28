@@ -13,7 +13,8 @@ internal static class FrameCrop
     /// Pilih bentuk layar terkecil yang memuat semua piksel tidak hitam. Dicocokkan ke bentuk layar,
     /// bukan asal potong bagian hitam, supaya tampilan mode gelap tidak ikut terpotong.
     /// </summary>
-    public static BitmapSource RemoveBars(BitmapSource frame)
+    /// <param name="barColor">Kalau warnanya khusus, pinggiran bisa dipotong persis tanpa menebak bentuk layar.</param>
+    public static BitmapSource RemoveBars(BitmapSource frame, uint? barColor)
     {
         int width = frame.PixelWidth, height = frame.PixelHeight;
         var pixels = new uint[width * height];
@@ -24,13 +25,15 @@ internal static class FrameCrop
         for (var y = 0; y < height; y++)
             for (var x = 0; x < width; x++)
             {
-                if ((pixels[y * width + x] & 0xFFFFFF) == 0) continue;
+                if ((pixels[y * width + x] & 0xFFFFFF) == (barColor ?? 0)) continue;
                 left = Math.Min(left, x);
                 right = Math.Max(right, x);
                 top = Math.Min(top, y);
                 bottom = Math.Max(bottom, y);
             }
         if (right < 0) return frame; // layar hitam semua
+
+        if (barColor is not null) return Crop(frame, new(left, top, right - left + 1, bottom - top + 1));
 
         const int tolerance = 3;
         var best = new Int32Rect(0, 0, width, height);
@@ -43,7 +46,12 @@ internal static class FrameCrop
                 && top >= box.Y - tolerance && bottom < box.Y + h + tolerance;
             if (fits && (long)w * h < (long)best.Width * best.Height) best = box;
         }
-        var cropped = new CroppedBitmap(frame, best);
+        return Crop(frame, best);
+    }
+
+    private static CroppedBitmap Crop(BitmapSource frame, Int32Rect area)
+    {
+        var cropped = new CroppedBitmap(frame, area);
         cropped.Freeze();
         return cropped;
     }

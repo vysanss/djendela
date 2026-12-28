@@ -3,21 +3,22 @@ using System.IO;
 namespace Djendela.Engine;
 
 /// <summary>
-/// Mencari uxplay.exe. Urutan: pilihan user, variabel DJENDELA_ENGINE,
-/// folder "engine" di sebelah djendela.exe (dipakai installer), lalu %LOCALAPPDATA%\djendela\engine.
+/// Mencari program mesin. Urutan: pilihan user, variabel lingkungan, folder di sebelah djendela.exe
+/// (dipakai installer), lalu folder yang sama di %LOCALAPPDATA%\djendela.
 /// </summary>
-internal static class EngineLocator
+internal sealed record EngineLocator(string ExeName, string Folder, string Variable)
 {
-    public const string ExeName = "uxplay.exe";
+    public static EngineLocator UxPlay { get; } = new("uxplay.exe", "engine", "DJENDELA_ENGINE");
+    public static EngineLocator Scrcpy { get; } = new("scrcpy.exe", "scrcpy", "DJENDELA_SCRCPY");
 
-    public static string? Find(AppSettings settings)
+    public string? Find(string? userChoice)
     {
         string?[] candidates =
         [
-            settings.EnginePath,
-            Environment.GetEnvironmentVariable("DJENDELA_ENGINE"),
-            Path.Combine(AppContext.BaseDirectory, "engine", ExeName),
-            Path.Combine(AppPaths.Data, "engine", ExeName),
+            userChoice,
+            Environment.GetEnvironmentVariable(Variable),
+            Path.Combine(AppContext.BaseDirectory, Folder, ExeName),
+            Path.Combine(AppPaths.Data, Folder, ExeName),
         ];
         return candidates.FirstOrDefault(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path));
     }

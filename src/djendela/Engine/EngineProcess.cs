@@ -5,10 +5,12 @@ using System.Text;
 
 namespace Djendela.Engine;
 
-/// <summary>Menjalankan satu proses uxplay.exe milik djendela dan mematikannya lagi.</summary>
+/// <summary>Menjalankan satu proses mesin (uxplay, scrcpy, adb) dan mematikannya lagi.</summary>
 internal sealed partial class EngineProcess : IDisposable
 {
-    private readonly JobObject _job = new();
+    private readonly JobObject _job;
+    private readonly bool _stopWithCtrlC;
+    private readonly string _name;
     private readonly Process _process;
     private bool _stopping;
 
@@ -20,41 +22,18 @@ internal sealed partial class EngineProcess : IDisposable
 
     public int Id { get; private set; }
 
-    public EngineProcess(string exePath, string deviceName, bool debug)
+    /// <param name="stopWithCtrlC">False kalau prosesnya aman langsung dimatikan.</param>
+    public EngineProcess(ProcessStartInfo info, JobObject job, bool stopWithCtrlC = true)
     {
-        var engineDir = Path.GetDirectoryName(Path.GetFullPath(exePath))!;
-
-        // File opsi kosong milik sendiri, supaya ~/.uxplayrc milik user tidak ikut kebaca.
-        File.WriteAllText(Path.Combine(AppPaths.Data, "engine.rc"), "# dibuat oleh djendela\n");
-
-        var info = new ProcessStartInfo(exePath)
-        {
-            WorkingDirectory = AppPaths.Data,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        string[] args =
-        [
-            "-rc", "engine.rc",
-            "-n", deviceName, "-nh",
-            // Opsi diisi supaya UxPlay tidak menyalakan Alt+Enter bawaannya.
-            "-vs", "d3d11videosink force-aspect-ratio=true",
-            "-as", "wasapi2sink",
-            "-fps", "60",
-            "-nofreeze",
-        ];
-        if (debug) args = [.. args, "-d", "1"]; // 1 = tanpa isi paket
-        foreach (var arg in args) info.ArgumentList.Add(arg);
-
-        info.Environment["PATH"] = engineDir + ";" + Environment.GetEnvironmentVariable("PATH");
-        info.Environment["GST_PLUGIN_PATH"] = Path.Combine(engineDir, "lib", "gstreamer-1.0");
-        info.Environment["GST_PLUGIN_SYSTEM_PATH"] = "";
-        info.Environment["GST_REGISTRY"] = Path.Combine(AppPaths.Data, "gst-registry.bin");
-        info.Environment["GST_REGISTRY_FORK"] = "no";
+        _job = job;
+        _stopWithCtrlC = stopWithCtrlC;
+        _name = Path.GetFileNameWithoutExtension(info.FileName);
+        info.UseShellExecute = false;
+        info.CreateNoWindow = true;
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
+        info.StandardOutputEncoding = Encoding.UTF8;
+        info.StandardErrorEncoding = Encoding.UTF8;
 
         _process = new Process { StartInfo = info, EnableRaisingEvents = true };
         _process.OutputDataReceived += OnData;
@@ -81,7 +60,7 @@ internal sealed partial class EngineProcess : IDisposable
             _process.Kill();
             throw;
         }
-        Log.Write("app", $"Mesin jalan: {_process.StartInfo.FileName} (PID {Id})");
+        Log.Write("app", $"{_name} jalan: {_process.StartInfo.FileName} (PID {Id})");
         _process.BeginOutputReadLine();
         _process.BeginErrorReadLine();
     }
@@ -93,26 +72,35 @@ internal sealed partial class EngineProcess : IDisposable
         _stopping = true;
         if (Id == 0 || _process.HasExited) return;
 
-        var graceful = SendCtrlC();
+        var graceful = _stopWithCtrlC && SendCtrlC();
         if (!graceful)
         {
             _process.Kill();
             _process.WaitForExit(2000);
         }
-        Log.Write("app", graceful ? "Mesin berhenti normal" : "Mesin dihentikan paksa");
+        Log.Write("app", $"{_name} {(graceful ? "berhenti normal" : "dimatikan")}");
+    }
+
+    /// <summary>Matikan paksa mesin yang macet. Tetap dilaporkan lewat ExitedUnexpectedly.</summary>
+    public void Kill()
+    {
+        try
+        {
+            _process.Kill();
+        }
+        catch (InvalidOperationException) { } // sudah berhenti atau sudah dilepas
     }
 
     public void Dispose()
     {
         Stop();
-        _job.Dispose();
         _process.Dispose();
     }
 
     private void OnData(object sender, DataReceivedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(e.Data)) return;
-        Log.Write("uxplay", e.Data);
+        Log.Write(_name, e.Data);
         Output?.Invoke(e.Data);
     }
 

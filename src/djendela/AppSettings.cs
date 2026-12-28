@@ -7,6 +7,12 @@ internal sealed class AppSettings
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
+    /// <summary>Jenis HP yang terakhir dipilih.</summary>
+    public bool UseAndroid { get; set; }
+
+    /// <summary>Alamat Wi-Fi HP Android yang pernah disambungkan, contoh 192.168.1.7:5555.</summary>
+    public string? AndroidAddress { get; set; }
+
     /// <summary>Nama yang muncul di iPhone.</summary>
     public string DeviceName { get; set; } = Djendela.DeviceName.Default;
 
@@ -19,6 +25,9 @@ internal sealed class AppSettings
 
     /// <summary>Lokasi uxplay.exe pilihan user. Kosong berarti dicari otomatis.</summary>
     public string? EnginePath { get; set; }
+
+    /// <summary>Lokasi scrcpy.exe pilihan user. Kosong berarti dicari otomatis.</summary>
+    public string? ScrcpyPath { get; set; }
 
     /// <summary>Log mesin super detail untuk mencari masalah. Diisi manual di settings.json.</summary>
     public bool EngineDebug { get; set; }
