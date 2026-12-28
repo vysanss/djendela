@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Djendela.Engine;
 using Microsoft.Win32;
 
@@ -15,6 +17,9 @@ public partial class MainWindow : Window
     private readonly ConnectionTracker _connection = new();
     private EngineProcess? _engine;
     private bool _videoVisible;
+    private bool _fullscreen;
+    private WindowState _stateBeforeFullscreen;
+    private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(2.5) };
     private string? _lastEngineError;
 
     public MainWindow()
@@ -22,7 +27,14 @@ public partial class MainWindow : Window
         InitializeComponent();
         Width = Math.Clamp(_settings.WindowWidth, MinWidth, SystemParameters.VirtualScreenWidth);
         Height = Math.Clamp(_settings.WindowHeight, MinHeight, SystemParameters.WorkArea.Height);
+        Topmost = _settings.AlwaysOnTop;
+        TopmostButton.IsChecked = Topmost;
         Video.VideoChanged += OnVideoChanged;
+        _toastTimer.Tick += (_, _) =>
+        {
+            _toastTimer.Stop();
+            Toast.IsOpen = false;
+        };
         ShowOff();
     }
 
@@ -112,7 +124,97 @@ public partial class MainWindow : Window
     {
         _videoVisible = visible;
         Video.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
+        ScreenshotButton.IsEnabled = visible;
         if (_engine is not null) ShowRunning();
+    }
+
+    private void OnKeyDown(object sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.F11 when !e.IsRepeat:
+                SetFullscreen(!_fullscreen);
+                break;
+            case Key.Escape when _fullscreen:
+                SetFullscreen(false);
+                break;
+            case Key.F12 when !e.IsRepeat:
+                TakeScreenshot();
+                break;
+            default:
+                return;
+        }
+        e.Handled = true;
+    }
+
+    private void OnFullscreen(object sender, RoutedEventArgs e) => SetFullscreen(true);
+
+    private void SetFullscreen(bool on)
+    {
+        if (on == _fullscreen) return;
+        _fullscreen = on;
+        ControlBar.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+        if (on)
+        {
+            _stateBeforeFullscreen = WindowState;
+            // Harus Normal dulu: jendela yang sudah maximize tidak akan menutupi taskbar.
+            WindowState = WindowState.Normal;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Maximized;
+            ShowToast("Tekan Esc buat keluar dari layar penuh");
+        }
+        else
+        {
+            WindowState = WindowState.Normal;
+            WindowStyle = WindowStyle.SingleBorderWindow;
+            ResizeMode = ResizeMode.CanResize;
+            WindowState = _stateBeforeFullscreen;
+            Toast.IsOpen = false;
+        }
+    }
+
+    private void OnTopmost(object sender, RoutedEventArgs e)
+    {
+        Topmost = TopmostButton.IsChecked == true;
+        _settings.AlwaysOnTop = Topmost;
+        _settings.Save();
+    }
+
+    private void OnScreenshot(object sender, RoutedEventArgs e) => TakeScreenshot();
+
+    private async void TakeScreenshot()
+    {
+        if (!_videoVisible || !ScreenshotButton.IsEnabled) return;
+        ScreenshotButton.IsEnabled = false;
+        try
+        {
+            if (await Video.CaptureAsync() is not { } image)
+            {
+                ShowToast("Screenshot gagal. Coba sekali lagi, ya.");
+                return;
+            }
+            var path = await Task.Run(() => Screenshots.Save(image));
+            Log.Write("app", $"Screenshot {image.PixelWidth}x{image.PixelHeight}: {path}");
+            ShowToast("Screenshot tersimpan di Pictures\\djendela");
+        }
+        catch (Exception ex)
+        {
+            Log.Write("app", "Screenshot gagal: " + ex);
+            ShowToast("Screenshot gagal disimpan. Cek sisa ruang dan izin folder Pictures.");
+        }
+        finally
+        {
+            ScreenshotButton.IsEnabled = _videoVisible;
+        }
+    }
+
+    private void ShowToast(string text)
+    {
+        ToastText.Text = text;
+        Toast.IsOpen = true;
+        _toastTimer.Stop();
+        _toastTimer.Start();
     }
 
     private void OnRename(object sender, RoutedEventArgs e)

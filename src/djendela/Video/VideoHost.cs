@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace Djendela.Video;
@@ -11,7 +12,12 @@ namespace Djendela.Video;
 /// </summary>
 internal sealed partial class VideoHost : HwndHost
 {
+    // Ukuran layar yang diminta UxPlay ke iPhone, jadi video selalu muat di dalamnya.
+    private const int FrameWidth = 1920, FrameHeight = 1080;
+
+    private const int OffScreen = -32000;
     private const int GwlStyle = -16;
+    private static readonly nint WsPopup = unchecked((nint)0x80000000L);
     private const nint WsChild = 0x40000000, WsVisible = 0x10000000, WsClip = 0x06000000;
     private static readonly nint TopLevelStyles = unchecked((nint)0x80CF0000L); // popup, caption, bingkai, tombol
     private const uint EventObjectShow = 0x8002;
@@ -21,6 +27,7 @@ internal sealed partial class VideoHost : HwndHost
     private readonly WinEventProc _onWindowShown; // disimpan supaya tidak dibuang GC
     private nint _container, _video, _hook;
     private int _processId;
+    private bool _capturing;
 
     /// <summary>True saat video tertempel, false saat hilang.</summary>
     public event Action<bool>? VideoChanged;
@@ -52,6 +59,34 @@ internal sealed partial class VideoHost : HwndHost
         _processId = 0;
         Detach();
         SetVideo(0);
+    }
+
+    /// <summary>
+    /// Ambil gambar video pada ukuran aslinya, sekecil apa pun jendela djendela.
+    /// Video dilepas sebentar ke luar layar, karena selama menempel Windows hanya bisa
+    /// memberikan gambar seluruh jendela djendela, lengkap dengan tombol-tombolnya.
+    /// </summary>
+    public async Task<BitmapSource?> CaptureAsync()
+    {
+        var video = _video;
+        if (video == 0 || _capturing) return null;
+        _capturing = true;
+        try
+        {
+            SetParent(video, 0);
+            SetWindowLongPtrW(video, GwlStyle, (GetWindowLongPtrW(video, GwlStyle) & ~WsChild) | WsPopup);
+            SetWindowPos(video, 0, OffScreen, 0, FrameWidth, FrameHeight,
+                SwpNoZOrder | SwpNoActivate | SwpFrameChanged | SwpAsync);
+            await Task.Delay(250); // beri waktu mesin menggambar ulang
+            var frame = await Task.Run(() => WindowCapture.Capture(video));
+            return frame is null ? null : FrameCrop.RemoveBars(frame);
+        }
+        finally
+        {
+            _capturing = false;
+            // Bisa saja iPhone putus atau mesin dihentikan selama menunggu.
+            if (_video == video && IsWindow(video)) Embed(video);
+        }
     }
 
     protected override HandleRef BuildWindowCore(HandleRef parent)
@@ -86,6 +121,15 @@ internal sealed partial class VideoHost : HwndHost
     {
         if (_video != 0 || _container == 0 || _processId == 0 || !IsVideoWindow(hwnd)) return false;
 
+        if (!Embed(hwnd)) return false;
+        // Dinonaktifkan supaya klik dan tombol keyboard tetap masuk ke djendela, bukan ke proses mesin.
+        EnableWindow(hwnd, false);
+        SetVideo(hwnd);
+        return true;
+    }
+
+    private bool Embed(nint hwnd)
+    {
         var style = GetWindowLongPtrW(hwnd, GwlStyle);
         SetWindowLongPtrW(hwnd, GwlStyle, (style & ~TopLevelStyles) | WsChild);
         if (SetParent(hwnd, _container) == 0)
@@ -94,7 +138,6 @@ internal sealed partial class VideoHost : HwndHost
             SetWindowLongPtrW(hwnd, GwlStyle, style);
             return false;
         }
-        SetVideo(hwnd);
         Fit(force: true);
         return true;
     }
@@ -129,7 +172,7 @@ internal sealed partial class VideoHost : HwndHost
 
     private void Fit(bool force = false)
     {
-        if (_video == 0 || !GetClientRect(_container, out var area) || !GetWindowRect(_video, out var video)) return;
+        if (_capturing || _video == 0 || !GetClientRect(_container, out var area) || !GetWindowRect(_video, out var video)) return;
         var (width, height) = (area.Right - area.Left, area.Bottom - area.Top);
         GetWindowRect(_container, out var origin);
         if (!force && video.Left == origin.Left && video.Top == origin.Top
@@ -154,6 +197,7 @@ internal sealed partial class VideoHost : HwndHost
     [DllImport("user32.dll")] private static extern nint GetWindowLongPtrW(nint hwnd, int index);
     [DllImport("user32.dll")] private static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);
     [DllImport("user32.dll", SetLastError = true)] private static extern nint SetParent(nint child, nint parent);
+    [DllImport("user32.dll")] private static extern bool EnableWindow(nint hwnd, bool enable);
     [DllImport("user32.dll")] private static extern bool ShowWindow(nint hwnd, int command);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] private static extern bool GetClientRect(nint hwnd, out NativeRect rect);

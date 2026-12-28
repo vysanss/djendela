@@ -10,6 +10,9 @@ internal sealed class AppSettings
     /// <summary>Nama yang muncul di iPhone.</summary>
     public string DeviceName { get; set; } = Djendela.DeviceName.Default;
 
+    /// <summary>Jendela selalu di atas aplikasi lain.</summary>
+    public bool AlwaysOnTop { get; set; }
+
     public double WindowWidth { get; set; } = 440;
 
     public double WindowHeight { get; set; } = 860;
