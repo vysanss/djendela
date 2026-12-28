@@ -8,7 +8,8 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        _singleInstance = new Mutex(true, @"Local\djendela-single-instance", out var isFirst);
+        var suffix = AppPaths.CustomData is null ? "" : "-uji";
+        _singleInstance = new Mutex(true, @"Local\djendela-single-instance" + suffix, out var isFirst);
         if (!isFirst)
         {
             MessageBox.Show("djendela sudah terbuka. Cek di taskbar, ya.", "djendela",

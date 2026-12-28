@@ -7,6 +7,13 @@ internal sealed class AppSettings
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
+    /// <summary>Nama yang muncul di iPhone.</summary>
+    public string DeviceName { get; set; } = Djendela.DeviceName.Default;
+
+    public double WindowWidth { get; set; } = 440;
+
+    public double WindowHeight { get; set; } = 860;
+
     /// <summary>Lokasi uxplay.exe pilihan user. Kosong berarti dicari otomatis.</summary>
     public string? EnginePath { get; set; }
 
@@ -18,7 +25,13 @@ internal sealed class AppSettings
         try
         {
             if (File.Exists(AppPaths.Settings))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(AppPaths.Settings)) ?? new();
+            {
+                var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(AppPaths.Settings)) ?? new();
+                // File bisa diedit manual, jadi isinya dicek lagi.
+                if (settings.DeviceName is null || Djendela.DeviceName.Problem(settings.DeviceName) is not null)
+                    settings.DeviceName = Djendela.DeviceName.Default;
+                return settings;
+            }
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -31,7 +44,10 @@ internal sealed class AppSettings
     {
         try
         {
-            File.WriteAllText(AppPaths.Settings, JsonSerializer.Serialize(this, Options));
+            // Tulis ke file sementara dulu, supaya setelan lama tidak rusak kalau prosesnya terputus.
+            var temp = AppPaths.Settings + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(this, Options));
+            File.Move(temp, AppPaths.Settings, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

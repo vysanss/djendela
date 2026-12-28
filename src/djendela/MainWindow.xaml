@@ -4,16 +4,16 @@
         xmlns:video="clr-namespace:Djendela.Video"
         Title="djendela" Width="440" Height="860" MinWidth="340" MinHeight="420"
         WindowStartupLocation="CenterScreen" Background="#FF17191D" Foreground="#FFF2F2F2"
-        FontFamily="Segoe UI" FontSize="14" Closed="OnClosed">
+        FontFamily="Segoe UI" FontSize="14" Closing="OnClosing" Closed="OnClosed">
     <DockPanel>
         <Border DockPanel.Dock="Bottom" Background="#FF22252B" Padding="14,10">
             <DockPanel>
                 <Button x:Name="ToggleButton" DockPanel.Dock="Right" MinWidth="90" Padding="14,7"
                         Content="Mulai" Click="OnToggle" />
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Ellipse x:Name="StatusDot" Width="10" Height="10" Margin="0,0,9,0" />
-                    <TextBlock x:Name="StatusText" />
-                </StackPanel>
+                <Button x:Name="RenameButton" DockPanel.Dock="Right" Padding="12,7" Margin="10,0"
+                        Content="Ganti nama" Click="OnRename" />
+                <Ellipse x:Name="StatusDot" DockPanel.Dock="Left" Width="10" Height="10" Margin="0,0,9,0" />
+                <TextBlock x:Name="StatusText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Border>
 
