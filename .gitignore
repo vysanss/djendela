@@ -1,0 +1,49 @@
+# Hasil build .NET
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+artifacts/
+publish/
+TestResults/
+*.user
+*.suo
+*.binlog
+.vs/
+
+# Setelan editor pribadi
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+.claude/
+
+# Mesin UxPlay dan installer: dibagikan lewat GitHub Releases, bukan lewat repo
+/engine/
+/mesin/
+/dist/
+*.exe
+*.msi
+*.msix
+*.dll
+*.pdb
+*.zip
+*.7z
+
+# Data pribadi dan rahasia
+.env
+.env.*
+*.pem
+*.pfx
+*.key
+*.snk
+secrets.json
+.uxplay*
+*.log
+/logs/
+
+# Sampah sistem
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.tmp
+*.bak
