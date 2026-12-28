@@ -16,6 +16,8 @@ internal static class DeviceName
         if (string.IsNullOrWhiteSpace(name)) return "Namanya masih kosong.";
         if (name.StartsWith('-')) return "Nama nggak boleh diawali tanda minus (-).";
         if (name.Any(char.IsControl) || name.Contains('"')) return "Nama nggak boleh berisi tanda kutip ganda.";
+        // mDNS Windows memotong nama di titik pertama.
+        if (name.Contains('.')) return "Nama nggak boleh pakai titik.";
         if (Encoding.UTF8.GetByteCount(name) > MaxBytes) return "Namanya kepanjangan. Coba yang lebih pendek.";
         return null;
     }

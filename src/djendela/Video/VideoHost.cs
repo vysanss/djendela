@@ -25,10 +25,24 @@ internal sealed partial class VideoHost : HwndHost
     private nint _container, _video, _hook;
     private int _processId;
     private VideoProfile? _profile;
-    private bool _capturing;
+    private bool _capturing, _acceptsMouse;
 
     /// <summary>True saat video tertempel, false saat hilang.</summary>
     public event Action<bool>? VideoChanged;
+
+    /// <summary>
+    /// True kalau klik diteruskan ke jendela video. Kalau false, jendelanya dinonaktifkan.
+    /// Tombol keyboard selalu masuk ke djendela, karena jendela video tidak pernah diberi fokus.
+    /// </summary>
+    public bool AcceptsMouse
+    {
+        get => _acceptsMouse;
+        set
+        {
+            _acceptsMouse = value;
+            if (_video != 0) EnableWindow(_video, value);
+        }
+    }
 
     public VideoHost()
     {
@@ -121,8 +135,7 @@ internal sealed partial class VideoHost : HwndHost
         if (_video != 0 || _container == 0 || _processId == 0 || !IsVideoWindow(hwnd)) return false;
 
         if (!Embed(hwnd)) return false;
-        // Dinonaktifkan supaya klik dan tombol keyboard tetap masuk ke djendela, bukan ke proses mesin.
-        EnableWindow(hwnd, false);
+        EnableWindow(hwnd, _acceptsMouse);
         SetVideo(hwnd);
         return true;
     }

@@ -24,6 +24,10 @@
                     <Button x:Name="RenameButton" Style="{StaticResource IconButton}" Content="&#xE8AC;"
                             ToolTip="Ganti nama yang muncul di iPhone" AutomationProperties.Name="Ganti nama"
                             Click="OnRename" />
+                    <ToggleButton x:Name="ControlButton" Focusable="False" Style="{StaticResource IconButton}" Content="&#xE962;"
+                                  ToolTip="Kontrol HP pakai mouse. Klik kanan = kembali, klik tengah = beranda"
+                                  AutomationProperties.Name="Kontrol pakai mouse" Visibility="Collapsed"
+                                  Checked="OnControl" Unchecked="OnControl" />
                     <Button x:Name="WifiButton" Focusable="False" Style="{StaticResource IconButton}" Content="&#xE701;"
                             ToolTip="Pindah ke Wi-Fi, biar kabelnya bisa dicabut" AutomationProperties.Name="Pindah ke Wi-Fi"
                             Visibility="Collapsed" Click="OnWifi" />

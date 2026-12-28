@@ -14,6 +14,9 @@ internal sealed class AppSettings
     /// <summary>Alamat Wi-Fi HP Android yang pernah disambungkan, contoh 192.168.1.7:5555.</summary>
     public string? AndroidAddress { get; set; }
 
+    /// <summary>HP Android bisa dikontrol pakai mouse.</summary>
+    public bool ControlAndroid { get; set; } = true;
+
     /// <summary>Nama yang muncul di iPhone.</summary>
     public string DeviceName { get; set; } = Djendela.DeviceName.Default;
 

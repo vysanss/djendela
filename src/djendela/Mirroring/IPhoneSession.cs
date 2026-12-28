@@ -92,9 +92,9 @@ internal sealed class IPhoneSession(AppSettings settings) : MirrorSession
         if (before != (_connection.ClientName, _connection.HasAudio)) ReportStatus();
 
         if (line.Contains("No DNS-SD Server found") || line.Contains("dnssd_register") || line.Contains("dnssd library"))
-            _knownProblem = new("Layanan Bonjour mati",
-                "Tanpa layanan ini, iPhone nggak bisa nemu PC-mu. Buka Services lewat tombol di bawah, "
-                + "klik kanan \"Bonjour Service\", pilih Start, lalu klik Mulai lagi.", MirrorFix.OpenServices);
+            _knownProblem = new("Layanan mDNS Windows nggak jalan",
+                "Tanpa layanan ini, iPhone nggak bisa nemu PC-mu. Restart PC dulu, lalu coba lagi. "
+                + "Kalau masih sama, buka Services lewat tombol di bawah dan pastikan \"DNS Client\" berstatus Running.", MirrorFix.OpenServices);
         else if (line.Contains("kDNSServiceErr_NameConflict"))
             _knownProblem = new("Ada aplikasi AirPlay lain yang jalan",
                 "Tutup dulu aplikasi AirPlay lain di PC ini, lalu klik Mulai lagi.");
@@ -115,7 +115,7 @@ internal sealed class IPhoneSession(AppSettings settings) : MirrorSession
                 "Buat nampilin layarnya juga, buka Control Center di iPhone lalu ketuk Screen Mirroring.", name));
         else if (_blockedByFirewall && name is null)
             Report(new(MirrorState.Waiting, "Diblokir Windows Firewall",
-                "iPhone nggak bisa nyambung karena mesin djendela belum diizinkan. Buka setelannya lewat tombol di bawah, "
+                "Kalau Windows lagi minta izin, klik Allow. Kalau nggak ada pertanyaannya, buka setelannya lewat tombol di bawah, "
                 + "klik \"Change settings\", cari uxplay.exe, centang Private dan Public, lalu klik OK. Firewall-nya jangan dimatikan.",
                 Fix: MirrorFix.OpenFirewall));
         else

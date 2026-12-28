@@ -14,11 +14,14 @@ public partial class MainWindow : Window
 {
     private enum State { Off, Waiting, Connected, Error }
 
+    private const string ControlHint = "Klik = ketuk, klik kanan = kembali,\nklik tengah = beranda";
+
     private readonly AppSettings _settings = AppSettings.Load();
     private MirrorSession? _session;
     private MirrorStatus? _status;
     private bool _videoVisible;
     private bool _fullscreen;
+    private bool _controlHintShown;
     private MirrorFix _fix;
     private MirrorHelp? _help;
     private WindowState _stateBeforeFullscreen;
@@ -33,6 +36,7 @@ public partial class MainWindow : Window
         Height = Math.Clamp(_settings.WindowHeight, MinHeight, SystemParameters.WorkArea.Height);
         Topmost = _settings.AlwaysOnTop;
         TopmostButton.IsChecked = Topmost;
+        ControlButton.IsChecked = _settings.ControlAndroid;
         (_settings.UseAndroid ? AndroidOption : IPhoneOption).IsChecked = true;
         (_settings.Theme switch
         {
@@ -64,6 +68,8 @@ public partial class MainWindow : Window
         MirrorSession session = _settings.UseAndroid ? new AndroidSession(_settings) : new IPhoneSession(_settings);
         _session = session;
         _status = null;
+        _controlHintShown = false;
+        Video.AcceptsMouse = _settings.UseAndroid && _settings.ControlAndroid;
         session.EngineStarted += pid => Video.Watch(pid, session.Profile);
         session.EngineStopping += Video.Unwatch;
         session.Notice += ShowToast;
@@ -116,6 +122,9 @@ public partial class MainWindow : Window
         Video.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
         ScreenshotButton.IsEnabled = visible;
         ShowRunning();
+        if (!visible || !Video.AcceptsMouse || _controlHintShown) return;
+        _controlHintShown = true;
+        ShowToast(ControlHint);
     }
 
     private void OnKeyDown(object sender, KeyEventArgs e)
@@ -164,6 +173,15 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnControl(object sender, RoutedEventArgs e)
+    {
+        if (!IsInitialized || _settings.ControlAndroid == ControlButton.IsChecked) return;
+        _settings.ControlAndroid = ControlButton.IsChecked == true;
+        _settings.Save();
+        Video.AcceptsMouse = _settings.UseAndroid && _settings.ControlAndroid;
+        ShowToast(_settings.ControlAndroid ? ControlHint : "Kontrol mouse dimatikan");
+    }
+
     private void OnTopmost(object sender, RoutedEventArgs e)
     {
         Topmost = TopmostButton.IsChecked == true;
@@ -204,6 +222,7 @@ public partial class MainWindow : Window
         ToastText.Text = text;
         Toast.IsOpen = true;
         _toastTimer.Stop();
+        _toastTimer.Interval = TimeSpan.FromSeconds(Math.Max(2.5, text.Length * 0.06));
         _toastTimer.Start();
     }
 
@@ -345,8 +364,10 @@ public partial class MainWindow : Window
         SourcePanel.Visibility = VisibleIf(!running);
         ThemePanel.Visibility = VisibleIf(!running);
         RenameButton.Visibility = VisibleIf(!android);
-        WifiButton.Visibility = VisibleIf(android);
-        WifiButton.IsEnabled = state == State.Connected && (_session as AndroidSession)?.Current is { IsWifi: false };
+        // Dua tombol ini cuma berguna selagi HP Android tersambung.
+        var connected = android && state == State.Connected;
+        ControlButton.Visibility = VisibleIf(connected);
+        WifiButton.Visibility = VisibleIf(connected && (_session as AndroidSession)?.Current is { IsWifi: false });
     }
 
     private static Visibility VisibleIf(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;

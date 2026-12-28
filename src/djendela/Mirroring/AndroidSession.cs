@@ -35,7 +35,7 @@ internal sealed class AndroidSession(AppSettings settings) : MirrorSession
     private Adb? _adb;
     private EngineProcess? _engine;
     private TaskCompletionSource<int>? _engineExit;
-    private bool _wifiRequested, _preferWifi;
+    private bool _wifiRequested, _preferWifi, _controlRefused;
 
     public override VideoProfile Profile { get; } = new("SDL", MaxSize, MaxSize, BarColor);
 
@@ -172,7 +172,9 @@ internal sealed class AndroidSession(AppSettings settings) : MirrorSession
         string[] args =
         [
             "--serial=" + device.Serial,
-            "--no-control",               // cuma nampilin, HP tidak bisa dikendalikan dari PC
+            // Kiri = ketuk, kanan = kembali, tengah = beranda. Tombol lainnya diabaikan.
+            "--mouse-bind=bh--",
+            "--no-clipboard-autosync",    // isi clipboard HP dan PC tidak saling tersalin diam-diam
             "--max-size=" + MaxSize,
             "--window-title=djendela",
             "--window-borderless",
@@ -190,6 +192,7 @@ internal sealed class AndroidSession(AppSettings settings) : MirrorSession
         engine.Output += line =>
         {
             if (line.Contains("Server connection failed")) _ = EndIfStuckAsync(engine, exit, ExitFailed);
+            else if (line.Contains("USB debugging (Security Settings)")) OnUi(NotifyControlRefused);
             else if (line.Contains("Device disconnected")) _ = EndIfStuckAsync(engine, exit, ExitDisconnected);
         };
         engine.Start();
@@ -202,6 +205,14 @@ internal sealed class AndroidSession(AppSettings settings) : MirrorSession
         {
             StopEngine();
         }
+    }
+
+    /// <summary>Beberapa merek, misalnya Xiaomi, punya izin terpisah untuk kontrol dari PC.</summary>
+    private void NotifyControlRefused()
+    {
+        if (_controlRefused) return;
+        _controlRefused = true;
+        Notify("HP-nya nolak dikontrol. Di Developer options,\nnyalakan \"USB debugging (Security settings)\", lalu restart HP.");
     }
 
     /// <summary>scrcpy 5.2 bisa macet setelah melapor gagal, padahal seharusnya langsung keluar.</summary>
